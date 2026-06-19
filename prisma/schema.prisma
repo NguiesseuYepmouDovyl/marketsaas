@@ -1,0 +1,130 @@
+// MarketSaaS — plateforme SaaS e-commerce pour commerçants des marchés locaux
+// (Mokolo, Mboppi). Gestion de stock centralisée, boutiques multi-tenant.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  MERCHANT
+  ADMIN
+}
+
+enum PaymentMethod {
+  MOMO_MTN
+  MOMO_ORANGE
+  CASH_ON_DELIVERY
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+enum StockReason {
+  INITIAL
+  RESTOCK
+  SALE
+  ADJUSTMENT
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         Role     @default(MERCHANT)
+  store        Store?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Store {
+  id          String    @id @default(cuid())
+  name        String
+  slug        String    @unique
+  description String?
+  city        String?
+  market      String? // ex: Mokolo, Mboppi
+  phone       String?
+  logoUrl     String?
+  owner       User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  ownerId     String    @unique
+  products    Product[]
+  orders      Order[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Product {
+  id                String          @id @default(cuid())
+  store             Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  storeId           String
+  name              String
+  description       String?
+  category          String?
+  priceXaf          Int // prix en FCFA (entier)
+  stock             Int             @default(0)
+  lowStockThreshold Int             @default(5)
+  sku               String?
+  imageUrl          String?
+  isActive          Boolean         @default(true)
+  orderItems        OrderItem[]
+  stockMovements    StockMovement[]
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@index([storeId])
+}
+
+model StockMovement {
+  id        String      @id @default(cuid())
+  product   Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productId String
+  delta     Int // positif = entrée, négatif = sortie
+  reason    StockReason
+  note      String?
+  createdAt DateTime    @default(now())
+
+  @@index([productId])
+}
+
+model Order {
+  id              String        @id @default(cuid())
+  store           Store         @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  storeId         String
+  reference       String        @unique
+  customerName    String
+  customerPhone   String
+  customerAddress String
+  city            String?
+  paymentMethod   PaymentMethod
+  status          OrderStatus   @default(PENDING)
+  totalXaf        Int
+  items           OrderItem[]
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([storeId])
+}
+
+model OrderItem {
+  id           String  @id @default(cuid())
+  order        Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId      String
+  product      Product @relation(fields: [productId], references: [id])
+  productId    String
+  productName  String
+  unitPriceXaf Int
+  quantity     Int
+
+  @@index([orderId])
+}
